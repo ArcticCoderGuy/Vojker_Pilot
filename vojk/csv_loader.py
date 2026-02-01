@@ -15,6 +15,10 @@ def load_csv(filepath: str) -> List[Candle]:
         
     Returns:
         List of Candle objects
+        
+    Raises:
+        FileNotFoundError: If CSV file does not exist
+        ValueError: If CSV format is invalid
     """
     candles = []
     path = Path(filepath)
@@ -22,7 +26,7 @@ def load_csv(filepath: str) -> List[Candle]:
     if not path.exists():
         raise FileNotFoundError(f"CSV file not found: {filepath}")
     
-    with open(path, 'r') as f:
+    with open(path, 'r', encoding='utf-8') as f:
         for line_num, line in enumerate(f, 1):
             line = line.strip()
             if not line or line.startswith('#'):
@@ -30,6 +34,12 @@ def load_csv(filepath: str) -> List[Candle]:
             
             try:
                 parts = line.split(',')
+                if len(parts) != 6:
+                    raise ValueError(
+                        f"Expected 6 columns (ts,open,high,low,close,volume), "
+                        f"got {len(parts)} at line {line_num}"
+                    )
+                
                 candle = Candle(
                     ts=int(parts[0]),
                     open=float(parts[1]),

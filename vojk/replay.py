@@ -1,9 +1,35 @@
 """Replay engine - process candles and generate audit logs."""
+import json
+import hashlib
 import sys
 from pathlib import Path
 from .canonical_ohlcv import Candle
 from .csv_loader import load_csv
 from .audit_writer import AuditWriter
+
+
+def calc_run_hash(audit_path: str) -> str:
+    """Calculate SHA256 hash of audit log, excluding RUN_START/RUN_END.
+    
+    Uses canonical JSON format (sort_keys, minimal separators) for determinism.
+    
+    Args:
+        audit_path: Path to JSONL audit file
+        
+    Returns:
+        Hexadecimal SHA256 hash
+    """
+    h = hashlib.sha256()
+    with open(audit_path, "r", encoding="utf-8") as f:
+        for line in f:
+            ev = json.loads(line)
+            if ev.get("type") in {"RUN_START", "RUN_END"}:
+                continue
+            # Canonical JSON: sort_keys + minimal separators
+            payload = json.dumps(ev, sort_keys=True, separators=(",", ":"))
+            h.update(payload.encode("utf-8"))
+            h.update(b"\n")
+    return h.hexdigest()
 
 
 def replay(csv_path: str, symbol: str, timeframe: str) -> str:
@@ -24,6 +50,10 @@ def replay(csv_path: str, symbol: str, timeframe: str) -> str:
     # Create audit writer
     audit_path = Path(csv_path).stem  # e.g., "EURUSD_M1" from "EURUSD_M1.csv"
     audit_file = Path("exports") / f"{audit_path}_audit.jsonl"
+    
+    # Delete old audit file if it exists (fresh start)
+    if audit_file.exists():
+        audit_file.unlink()
     
     writer = AuditWriter(str(audit_file))
     
@@ -47,8 +77,11 @@ def replay(csv_path: str, symbol: str, timeframe: str) -> str:
             "volume": candle.volume
         })
     
-    # Write audit log and get RUN_HASH
-    run_hash = writer.write()
+    # Write audit log
+    writer.write()
+    
+    # Calculate RUN_HASH from log file (canonical deterministic hash)
+    run_hash = calc_run_hash(str(audit_file))
     
     print(f"Audit log written to: {audit_file}")
     print(f"RUN_HASH: {run_hash}")

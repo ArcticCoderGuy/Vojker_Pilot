@@ -2,9 +2,12 @@
 from dataclasses import dataclass
 
 
-@dataclass
+@dataclass(frozen=True)
 class Candle:
-    """OHLCV candle (timestamp, open, high, low, close, volume)."""
+    """OHLCV candle (timestamp, open, high, low, close, volume).
+    
+    Immutable - frozen=True prevents accidental mutations.
+    """
     ts: int  # Unix timestamp (milliseconds)
     open: float
     high: float
